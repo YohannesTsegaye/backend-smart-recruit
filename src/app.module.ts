@@ -7,6 +7,7 @@ import { JobpostModule } from './jobpost/jobpost.module';
 import { CandidatesModule } from './candidates/candidates.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
+import { MetricsModule } from './metrics/metrics.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { UsersModule } from './users/users.module';
       entities: [__dirname + '/**/*.entity{.ts,.js}'],
       synchronize: process.env.NODE_ENV !== 'production',
     }),
+    MetricsModule,
     JobpostModule,
     CandidatesModule,
     AuthModule,

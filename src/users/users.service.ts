@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, UnauthorizedException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, ILike } from 'typeorm';
 import { User, UserRole } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
@@ -23,15 +23,18 @@ export class UsersService {
 
   async create(createUserDto: CreateUserDto): Promise<User> {
     const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
+    const normalizedEmail = createUserDto.email.toLowerCase();
     const user = this.usersRepository.create({
       ...createUserDto,
+      email: normalizedEmail,
       password: hashedPassword,
     });
     return this.usersRepository.save(user);
   }
 
   async findByEmail(email: string): Promise<User | null> {
-    return this.usersRepository.findOne({ where: { email } });
+    // Case-insensitive lookup to avoid issues with different email casing
+    return this.usersRepository.findOne({ where: { email: ILike(email) } });
   }
 
   async findOne(id: number): Promise<User | null> {
@@ -55,7 +58,8 @@ export class UsersService {
     }
 
     // Check if the new email is already taken by another user
-    const existingUser = await this.findByEmail(updateEmailDto.email);
+    const normalizedEmail = updateEmailDto.email.toLowerCase();
+    const existingUser = await this.findByEmail(normalizedEmail);
     if (existingUser && existingUser.id !== userId) {
       throw new ConflictException('Email is already in use');
     }
@@ -65,7 +69,7 @@ export class UsersService {
     
     // Update the email and store the previous email
     user.previousEmail = previousEmail;
-    user.email = updateEmailDto.email;
+    user.email = normalizedEmail;
     
     return this.usersRepository.save(user);
   }
@@ -115,9 +119,7 @@ export class UsersService {
   }
 
   async login(loginDto: LoginDto) {
-    const user = await this.usersRepository.findOne({
-      where: { email: loginDto.email },
-    });
+    const user = await this.findByEmail(loginDto.email);
 
     if (!user) {
       throw new NotFoundException('User not found');

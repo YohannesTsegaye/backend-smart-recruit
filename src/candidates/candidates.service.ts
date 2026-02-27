@@ -125,6 +125,12 @@ export class CandidatesService {
   }
 
   async findOne(id: string): Promise<Candidate> {
+    // Validate UUID format to provide better error message
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(id)) {
+      throw new BadRequestException(`Invalid candidate ID format: ${id}. Expected UUID format.`);
+    }
+
     const candidate = await this.candidatesRepository.findOne({
       where: { id },
     });

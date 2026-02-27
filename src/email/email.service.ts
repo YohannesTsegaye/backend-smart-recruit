@@ -1,18 +1,52 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
 export class EmailService {
   private transporter;
+  private transporterReady = false;
 
-  constructor() {
-    this.transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: 'yohannestsegaye1212@gmail.com',
-        pass: 'bwgb wtze eefj zjqm', // Gmail App Password
-      },
-    });
+  constructor(private readonly configService: ConfigService) {
+    const service = this.configService.get<string>('EMAIL_SERVICE');
+    const host = this.configService.get<string>('EMAIL_HOST');
+    const port = parseInt(
+      this.configService.get<string>('EMAIL_PORT') || '0',
+      10,
+    );
+    const user = this.configService.get<string>('EMAIL_USER');
+    const pass = this.configService.get<string>('EMAIL_PASS');
+
+    if (service) {
+      this.transporter = nodemailer.createTransport({
+        service,
+        auth: { user, pass },
+      });
+    } else {
+      this.transporter = nodemailer.createTransport({
+        host,
+        port: port || 587,
+        secure:
+          (this.configService.get<string>('EMAIL_SECURE') || 'false') ===
+          'true',
+        auth: { user, pass },
+      });
+    }
+  }
+
+  private async ensureTransporterReady(): Promise<void> {
+    if (this.transporterReady) return;
+    if (this.configService.get<string>('NODE_ENV') === 'development') {
+      this.transporterReady = true;
+      return;
+    }
+    try {
+      await this.transporter.verify();
+      this.transporterReady = true;
+    } catch (err) {
+      console.error('Email transporter verification failed:', err);
+      throw err;
+    }
   }
 
   // Add default template
@@ -57,8 +91,12 @@ export class EmailService {
     jobTitle: string,
     customEmailContent?: string,
   ): Promise<{ success: boolean; message: string }> {
+    await this.ensureTransporterReady();
+    const from =
+      this.configService.get<string>('EMAIL_FROM') ||
+      'Smart Recruit <no-reply@smart-recruit.local>';
     const mailOptions = {
-      from: 'Smart Recruit <yohannestsegaye1212@gmail.com>',
+      from,
       to: candidateEmail,
       subject: `Application Status Update - ${status}`,
       text:
@@ -74,16 +112,21 @@ export class EmailService {
       };
     } catch (error) {
       console.error('Error sending email:', error);
-      return {
-        success: false,
-        message: 'Failed to send email notification',
-      };
+      throw error;
     }
   }
 
-  async sendAdminWelcomeEmail(email: string, temporaryPassword: string, role: string): Promise<void> {
+  async sendAdminWelcomeEmail(
+    email: string,
+    temporaryPassword: string,
+    role: string,
+  ): Promise<void> {
+    await this.ensureTransporterReady();
+    const from =
+      this.configService.get<string>('EMAIL_FROM') ||
+      'Smart Recruit <no-reply@smart-recruit.local>';
     const mailOptions = {
-      from: 'Smart Recruit <yohannestsegaye1212@gmail.com>',
+      from,
       to: email,
       subject: 'Welcome to Smart Recruit Admin Panel',
       text: `Hello,
@@ -101,12 +144,20 @@ Smart Recruit Team`,
       await this.transporter.sendMail(mailOptions);
     } catch (error) {
       console.error('Error sending admin welcome email:', error);
+      throw error;
     }
   }
 
-  async sendTemporaryPasswordEmail(email: string, temporaryPassword: string): Promise<void> {
+  async sendTemporaryPasswordEmail(
+    email: string,
+    temporaryPassword: string,
+  ): Promise<void> {
+    await this.ensureTransporterReady();
+    const from =
+      this.configService.get<string>('EMAIL_FROM') ||
+      'Smart Recruit <no-reply@smart-recruit.local>';
     const mailOptions = {
-      from: 'Smart Recruit <yohannestsegaye1212@gmail.com>',
+      from,
       to: email,
       subject: 'Temporary Password - Smart Recruit',
       text: `Hello,
@@ -124,6 +175,7 @@ Smart Recruit Team`,
       await this.transporter.sendMail(mailOptions);
     } catch (error) {
       console.error('Error sending temporary password email:', error);
+      throw error;
     }
   }
 }

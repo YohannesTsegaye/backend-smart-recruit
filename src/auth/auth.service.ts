@@ -9,6 +9,7 @@ import { EmailService } from '../email/email.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
+import { ConfigService } from '@nestjs/config';
 
 export interface JwtPayload {
   email: string;
@@ -25,6 +26,7 @@ export class AuthService {
     private emailService: EmailService,
     @InjectRepository(User)
     private usersRepository: Repository<User>,
+    private configService: ConfigService,
   ) {}
 
   async validateUser(email: string, pass: string): Promise<any> {
@@ -42,12 +44,15 @@ export class AuthService {
     // Check if user is active
     if (user.status !== 'Active') {
       // Find the super admin email
-      const superAdmin = await this.usersRepository.findOne({ where: { role: UserRole.SUPER_ADMIN } });
+      const superAdmin = await this.usersRepository.findOne({
+        where: { role: UserRole.SUPER_ADMIN },
+      });
       const superAdminEmail = superAdmin ? superAdmin.email : null;
       // Return a custom error object
       return {
         error: true,
-        message: 'Your account is deactivated. Please contact the administrator.',
+        message:
+          'Your account is deactivated. Please contact the administrator.',
         superAdminEmail,
       };
     }
@@ -110,73 +115,97 @@ export class AuthService {
     }
   }
 
-  async forgotPassword(email: string): Promise<{ success: boolean; message: string }> {
+  async forgotPassword(
+    email: string,
+  ): Promise<{ success: boolean; message: string }> {
     try {
       const user = await this.usersService.findByEmail(email);
-      
+
       if (!user) {
         // Don't reveal if email exists or not for security
-        return { success: true, message: 'If the email exists, a temporary password will be sent.' };
+        return {
+          success: true,
+          message: 'If the email exists, a temporary password will be sent.',
+        };
       }
 
       // Generate a temporary password
       const temporaryPassword = this.generateTemporaryPassword();
-      
+
       // Hash the temporary password
       const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
-      
+
       // Update user with temporary password and set expiration (24 hours)
       const expirationDate = new Date();
       expirationDate.setHours(expirationDate.getHours() + 24);
-      
+
       user.password = hashedPassword;
       user.isTemporaryPassword = true;
       user.passwordExpiresAt = expirationDate;
-      
+
       // Save the user directly using the repository
       await this.usersRepository.save(user);
-      
+
       // Send email with temporary password
-      await this.emailService.sendTemporaryPasswordEmail(email, temporaryPassword);
-      
-      return { success: true, message: 'Temporary password sent to your email.' };
+      await this.emailService.sendTemporaryPasswordEmail(
+        email,
+        temporaryPassword,
+      );
+
+      return {
+        success: true,
+        message: 'Temporary password sent to your email.',
+      };
     } catch (error) {
       console.error('Error in forgot password:', error);
-      return { success: false, message: 'Failed to process password reset request.' };
+      return {
+        success: false,
+        message: 'Failed to process password reset request.',
+      };
     }
   }
 
-  async changeTemporaryPassword(email: string, temporaryPassword: string, newPassword: string): Promise<{ success: boolean; message: string }> {
+  async changeTemporaryPassword(
+    email: string,
+    temporaryPassword: string,
+    newPassword: string,
+  ): Promise<{ success: boolean; message: string }> {
     try {
       const user = await this.usersService.findByEmail(email);
-      
+
       if (!user) {
         return { success: false, message: 'User not found.' };
       }
 
       // Verify temporary password
-      const isTemporaryPasswordValid = await bcrypt.compare(temporaryPassword, user.password);
-      
+      const isTemporaryPasswordValid = await bcrypt.compare(
+        temporaryPassword,
+        user.password,
+      );
+
       if (!isTemporaryPasswordValid) {
         return { success: false, message: 'Invalid temporary password.' };
       }
 
       // Check if temporary password has expired
       if (user.passwordExpiresAt && user.passwordExpiresAt < new Date()) {
-        return { success: false, message: 'Temporary password has expired. Please request a new one.' };
+        return {
+          success: false,
+          message: 'Temporary password has expired. Please request a new one.',
+        };
       }
 
       // Hash the new password
       const hashedNewPassword = await bcrypt.hash(newPassword, 10);
-      
+
       // Update user with new password and clear temporary password flags
       user.password = hashedNewPassword;
       user.isTemporaryPassword = false;
       user.passwordExpiresAt = null;
-      
+
       // Save the user directly using the repository
       await this.usersRepository.save(user);
-      
+
       return { success: true, message: 'Password changed successfully.' };
     } catch (error) {
       console.error('Error changing temporary password:', error);
@@ -185,11 +214,12 @@ export class AuthService {
   }
 
   private generateTemporaryPassword(): string {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    const chars =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     let result = '';
     for (let i = 0; i < 8; i++) {
       result += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     return result;
   }
-} 
+}

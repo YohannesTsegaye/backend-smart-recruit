@@ -204,85 +204,32 @@ export class CandidatesController {
     return this.candidatesService.findAll({ status, department, location });
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.candidatesService.findOne(id);
-  }
-
-  @Patch(':id')
-  async update(
-    @Param('id') id: string,
-    @Body() updateCandidateDto: UpdateCandidateDto,
+  // Specific routes must come BEFORE parameterized routes like :id
+  @Get('check-application')
+  async checkExistingApplication(
+    @Query('email') email: string,
+    @Query('jobTitle') jobTitle: string,
   ) {
-    const result = await this.candidatesService.update(id, updateCandidateDto);
-    return {
-      statusCode: HttpStatus.OK,
-      data: result.candidate,
-      emailStatus: result.emailStatus,
-      message: result.emailStatus?.message || 'Candidate updated successfully',
-    };
-  }
+    if (!email || !jobTitle) {
+      throw new BadRequestException('Email and jobTitle are required');
+    }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.candidatesService.remove(id);
-  }
-
-  @Get('job/:jobTitle')
-  findByJob(@Param('jobTitle') jobTitle: string) {
-    return this.candidatesService.findByJob(jobTitle);
-  }
-
-  @Patch(':id/status')
-  async updateStatus(
-    @Param('id') id: string,
-    @Body('status') status: CandidateStatus,
-    @Body('emailDetails')
-    emailDetails?: {
-      content: string;
-      recipientEmail: string;
-      recipientName: string;
-    },
-  ) {
-    const result = await this.candidatesService.updateStatus(
-      id,
-      status,
-      emailDetails,
+    const hasApplied = await this.candidatesService.checkExistingApplication(
+      email,
+      jobTitle,
     );
+
     return {
-      statusCode: HttpStatus.OK,
-      data: result.candidate,
-      emailStatus: result.emailStatus,
-      message: result.emailStatus?.message || 'Status updated successfully',
+      hasApplied,
+      message: hasApplied
+        ? `You have already applied to ${jobTitle}`
+        : `You can apply to ${jobTitle}`,
     };
   }
 
   @Get('stats/overview')
   getStats() {
     return this.candidatesService.getStats();
-  }
-
-  @Get(':id/email-preview/:status')
-  async getEmailPreview(
-    @Param('id') id: string,
-    @Param('status') status: CandidateStatus,
-  ) {
-    const candidate = await this.candidatesService.findOne(id);
-    if (!candidate) {
-      throw new NotFoundException(`Candidate with ID ${id} not found`);
-    }
-
-    const emailPreview = await this.emailService.getEmailPreview(
-      candidate.email,
-      candidate.fullname,
-      status,
-      candidate.jobTitle,
-    );
-
-    return {
-      statusCode: HttpStatus.OK,
-      emailPreview,
-    };
   }
 
   @Get('export/csv')
@@ -316,25 +263,80 @@ export class CandidatesController {
     res.send(csv);
   }
 
-  @Get('check-application')
-  async checkExistingApplication(
-    @Query('email') email: string,
-    @Query('jobTitle') jobTitle: string,
+  @Get('job/:jobTitle')
+  findByJob(@Param('jobTitle') jobTitle: string) {
+    return this.candidatesService.findByJob(jobTitle);
+  }
+
+  @Get(':id/email-preview/:status')
+  async getEmailPreview(
+    @Param('id') id: string,
+    @Param('status') status: CandidateStatus,
   ) {
-    if (!email || !jobTitle) {
-      throw new BadRequestException('Email and jobTitle are required');
+    const candidate = await this.candidatesService.findOne(id);
+    if (!candidate) {
+      throw new NotFoundException(`Candidate with ID ${id} not found`);
     }
 
-    const hasApplied = await this.candidatesService.checkExistingApplication(
-      email,
-      jobTitle,
+    const emailPreview = await this.emailService.getEmailPreview(
+      candidate.email,
+      candidate.fullname,
+      status,
+      candidate.jobTitle,
     );
 
     return {
-      hasApplied,
-      message: hasApplied
-        ? `You have already applied to ${jobTitle}`
-        : `You can apply to ${jobTitle}`,
+      statusCode: HttpStatus.OK,
+      emailPreview,
     };
+  }
+
+  // Parameterized routes come LAST
+  @Get(':id')
+  findOne(@Param('id') id: string) {
+    return this.candidatesService.findOne(id);
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() updateCandidateDto: UpdateCandidateDto,
+  ) {
+    const result = await this.candidatesService.update(id, updateCandidateDto);
+    return {
+      statusCode: HttpStatus.OK,
+      data: result.candidate,
+      emailStatus: result.emailStatus,
+      message: result.emailStatus?.message || 'Candidate updated successfully',
+    };
+  }
+
+  @Patch(':id/status')
+  async updateStatus(
+    @Param('id') id: string,
+    @Body('status') status: CandidateStatus,
+    @Body('emailDetails')
+    emailDetails?: {
+      content: string;
+      recipientEmail: string;
+      recipientName: string;
+    },
+  ) {
+    const result = await this.candidatesService.updateStatus(
+      id,
+      status,
+      emailDetails,
+    );
+    return {
+      statusCode: HttpStatus.OK,
+      data: result.candidate,
+      emailStatus: result.emailStatus,
+      message: result.emailStatus?.message || 'Status updated successfully',
+    };
+  }
+
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.candidatesService.remove(id);
   }
 }
