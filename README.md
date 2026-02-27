@@ -30,8 +30,8 @@ A NestJS-based backend API for the Smart Recruit job application system.
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/backend.git
-cd backend
+git clone https://github.com/YohannesTsegaye/smart-recruit-backend.git
+cd smart-recruit-backend
 ```
 
 2. Install dependencies:
@@ -78,7 +78,60 @@ npm run migration:run
 npm run start:dev
 ```
 
-The API will be available at `http://localhost:3001`
+The API will be available at `http://localhost:5000` (or the port set in your config).
+
+---
+
+## Metrics, Prometheus & Grafana
+
+The backend exposes **Prometheus metrics** at `GET /metrics` (request counts, latency histograms, and default Node.js metrics). You can scrape them with Prometheus and visualize in Grafana.
+
+### Configuration files
+
+- **`prometheus/prometheus.yml`** — Prometheus scrape config. It scrapes the Smart Recruit backend at `http://localhost:5000/metrics` and (optionally) Prometheus itself at `localhost:9090`.
+- **`grafana/provisioning/datasources/prometheus.yml`** — Grafana datasource that points to Prometheus at `http://localhost:9090` so Grafana can query metrics.
+
+### Running Prometheus
+
+1. Install [Prometheus](https://prometheus.io/download/) or run via Docker.
+2. Use the config in this repo:
+
+```bash
+# From the backend directory
+prometheus --config.file=prometheus/prometheus.yml --web.enable-lifecycle
+```
+
+Or with Docker:
+
+```bash
+docker run -p 9090:9090 -v "${PWD}/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml" prom/prometheus
+```
+
+Prometheus UI: **http://localhost:9090**
+
+### Running Grafana
+
+1. Install [Grafana](https://grafana.com/grafana/download) or run via Docker.
+2. Point Grafana at the provisioning folder so it picks up the Prometheus datasource:
+
+```bash
+# Example with Docker (Linux/Mac)
+docker run -d -p 3000:3000 \
+  -v "${PWD}/grafana/provisioning:/etc/grafana/provisioning" \
+  grafana/grafana
+```
+
+On Windows (PowerShell), use the full path to `grafana/provisioning`.
+
+3. Open **http://localhost:3000**, log in (default admin/admin), then create dashboards that use the **Prometheus** datasource.
+
+### Metrics exposed by the backend
+
+- **`http_requests_total`** — Counter of HTTP requests (labels: method, route, status_code).
+- **`http_request_duration_seconds`** — Histogram of request duration (labels: method, route, status_code).
+- Default **Node.js / process metrics** (e.g. memory, CPU) from `prom-client`.
+
+---
 
 ## API Documentation
 
@@ -240,7 +293,7 @@ npm run migration:revert
 | `EMAIL_PORT` | SMTP port | 587 |
 | `EMAIL_USER` | Email username | - |
 | `EMAIL_PASS` | Email password | - |
-| `PORT` | Server port | 3001 |
+| `PORT` | Server port | 5000 |
 | `NODE_ENV` | Environment | development |
 
 ## CORS Configuration
